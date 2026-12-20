@@ -1037,8 +1037,28 @@ namespace lsp
 
         void mb_clipper::clip_curve(float *dst, const float *x, const clip_params_t *p, size_t count)
         {
+            const float pumping     = p->fPumping;
+            const float threshold   = p->fThreshold;
+            const float scaling     = p->fScaling;
+            const float knee        = p->fKnee;
+            const dspu::sigmoid::function_t func = p->pFunc;
+
             for (size_t i=0; i<count; ++i)
-                dst[i]      = clip_curve(p, x[i]);
+            {
+                float s             = x[i] * pumping;
+                if (s > threshold)
+                {
+                    s               = (s - threshold) * scaling;
+                    dst[i]          = func(s) * knee + threshold;
+                }
+                else if (s < -threshold)
+                {
+                    s               = (s + threshold) * scaling;
+                    dst[i]          = func(s) * knee - threshold;
+                }
+                else
+                    dst[i]          = s;
+            }
         }
 
         size_t mb_clipper::decode_dithering(size_t mode)
@@ -2156,14 +2176,14 @@ namespace lsp
         {
             for (size_t i=0; i<nChannels; ++i)
             {
-                channel_t *c            = &vChannels[i];
+                channel_t * const c         = &vChannels[i];
                 size_t merged = 0;
 
                 // Mix all bands together
                 for (size_t j=0; j<meta::mb_clipper::BANDS_MAX; ++j)
                 {
-                    band_t *b               = &c->vBands[j];
-                    processor_t *p          = &vProc[j];
+                    band_t * const b            = &c->vBands[j];
+                    processor_t * const p       = &vProc[j];
                     if (!(p->nFlags & PF_ENABLED))
                     {
                         b->sPostDelay.append(b->vData, samples); // Apply post-delay
